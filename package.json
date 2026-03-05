@@ -1,0 +1,13 @@
+{
+  "name": "smartarch-pro",
+  "version": "2.0.0",
+  "description": "SmartArch Pro - AI House Architecture Design",
+  "scripts": {
+    "install:all": "cd backend-main && npm install && cd ../backend-ai && npm install",
+    "start:main": "cd backend-main && npm start",
+    "start:ai": "cd backend-ai && npm start",
+    "dev:main": "cd backend-main && npm run dev",
+    "dev:ai": "cd backend-ai && npm run dev",
+    "frontend": "cd frontend && python3 -m http.server 3000"
+  }
+}

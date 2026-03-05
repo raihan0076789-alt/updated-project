@@ -1,0 +1,1215 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Design Studio — SmartArch Pro</title>
+  <link rel="stylesheet" href="css/styles.css"/>
+  <link rel="stylesheet" href="css/architect.css"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+
+  <style>
+    /* ══════════════════════════════════════════════
+       CRITICAL VIEW-SWITCHING STYLES
+       These ensure only the active view is visible.
+    ══════════════════════════════════════════════ */
+
+    /* Viewport panels — hidden by default */
+    .viewport-2d,
+    .viewport-3d,
+    .viewport-split {
+      display: none;
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Only the active one is shown */
+    .viewport-2d.active,
+    .viewport-3d.active,
+    .viewport-split.active {
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Three.js container must fill its parent */
+    .three-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0d1525;
+    }
+
+    /* Three.js canvas fills container */
+    .three-container canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+    }
+
+    /* Loading overlay inside 3D container */
+    .three-loading {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(10, 15, 30, 0.88);
+      color: #7aa8f0;
+      font-family: Inter, sans-serif;
+      font-size: 14px;
+      gap: 14px;
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    .three-spinner {
+      width: 38px;
+      height: 38px;
+      border: 3px solid rgba(120, 160, 240, 0.2);
+      border-top-color: #4a90e2;
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Viewport area — the scrollable/stretchable centre */
+    .viewport-area {
+      position: relative;
+      flex: 1;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-canvas, #0f1318);
+    }
+
+    /* Toolbar above the viewport */
+    .viewport-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      background: var(--bg-surface, #161b26);
+      border-bottom: 1px solid var(--border, #2a3040);
+      flex-shrink: 0;
+      z-index: 10;
+    }
+
+    /* Split view layout */
+    .viewport-split {
+      flex-direction: row !important;
+    }
+    .split-left, .split-right {
+      flex: 1;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .split-left {
+      border-right: 2px solid var(--border, #2a3040);
+    }
+    .split-divider {
+      width: 4px;
+      background: var(--border, #2a3040);
+      cursor: col-resize;
+      flex-shrink: 0;
+    }
+
+    /* 2D canvas fills its viewport */
+    #viewport2d canvas#floorCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* View label badge */
+    .view-label-badge {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      background: rgba(0,0,0,0.5);
+      color: rgba(255,255,255,0.7);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      padding: 3px 8px;
+      border-radius: 4px;
+      pointer-events: none;
+      z-index: 8;
+    }
+    .view-label-badge.interior { color: #88bbff; }
+
+    /* 3D hint bar */
+    .three-hint {
+      position: absolute;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0,0,0,0.55);
+      color: rgba(255,255,255,0.65);
+      font-size: 11px;
+      padding: 4px 14px;
+      border-radius: 20px;
+      pointer-events: none;
+      white-space: nowrap;
+      z-index: 8;
+    }
+
+    /* Interior walk controls overlay */
+    .interior-cam-controls {
+      position: absolute;
+      bottom: 44px;
+      right: 14px;
+      display: flex;
+      gap: 6px;
+      z-index: 9;
+    }
+    .int-cam-btn {
+      background: rgba(20, 30, 60, 0.8);
+      border: 1px solid rgba(80, 120, 200, 0.4);
+      color: #8ab4f8;
+      padding: 5px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .int-cam-btn:hover, .int-cam-btn.active {
+      background: rgba(60, 100, 200, 0.5);
+      color: #fff;
+    }
+
+    /* Zone legend */
+    .zone-legend {
+      position: absolute;
+      bottom: 44px;
+      left: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      background: rgba(0,0,0,0.45);
+      padding: 8px 12px;
+      border-radius: 8px;
+      z-index: 8;
+      pointer-events: none;
+    }
+    .zone-legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: rgba(255,255,255,0.7);
+    }
+    .zone-dot {
+      width: 10px; height: 10px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+    .zone-dot.public      { background: #3b5bdb; }
+    .zone-dot.private     { background: #2e7d50; }
+    .zone-dot.service     { background: #b45309; }
+    .zone-dot.circulation { background: #4c4c6e; }
+
+    /* Scale indicator */
+    .scale-indicator {
+      position: absolute;
+      bottom: 44px;
+      right: 14px;
+      opacity: 0.75;
+      pointer-events: none;
+      z-index: 8;
+    }
+
+    /* Canvas tool hint */
+    .canvas-tool-hint {
+      position: absolute;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0,0,0,0.5);
+      color: rgba(255,255,255,0.6);
+      font-size: 11px;
+      padding: 4px 14px;
+      border-radius: 20px;
+      pointer-events: none;
+      z-index: 8;
+    }
+
+    /* Toolbar toggles */
+    .control-cluster { display: flex; align-items: center; gap: 6px; }
+    .control-cluster.hidden { display: none; }
+    .tb-toggle {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 12px;
+      color: var(--text-muted, #8892a4);
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+    }
+    .tb-toggle input[type="checkbox"] { accent-color: #4a90e2; cursor: pointer; }
+
+    /* Section cut slider */
+    .section-cut-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text-muted, #8892a4);
+    }
+    .section-cut-group input[type="range"] { width: 80px; }
+
+    /* Camera preset buttons */
+    .cam-presets { display: flex; gap: 4px; }
+
+    /* Coord display */
+    .coord-display {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--text-muted, #8892a4);
+      min-width: 80px;
+      text-align: right;
+    }
+  </style>
+</head>
+<body class="studio-body">
+
+<!-- ══════════════════════════════════════════════
+     TOP HEADER BAR
+══════════════════════════════════════════════ -->
+<header class="studio-header">
+
+  <div class="header-left">
+    <a href="dashboard.html" class="back-btn" title="Back to Dashboard">
+      <i class="fas fa-arrow-left"></i>
+    </a>
+    <div class="project-title-group">
+      <span class="project-label">PROJECT</span>
+      <span id="projectTitle" class="project-title" contenteditable="true"
+            spellcheck="false">Untitled</span>
+      <span class="save-indicator" id="saveIndicator" title="All changes saved">
+        <i class="fas fa-check-circle"></i>
+      </span>
+    </div>
+  </div>
+
+  <!-- ── VIEW MODE TABS
+       data-view values MUST match the strings passed to switchPrimaryView()
+       and the viewport IDs: viewport2d | viewport3dExterior | viewport3dInterior | viewportSplit
+  ── -->
+  <div class="header-center">
+    <div class="view-mode-tabs">
+
+      <button class="view-mode-tab active"
+              data-view="2d"
+              onclick="switchPrimaryView('2d')"
+              title="2D Floor Plan">
+        <i class="fas fa-vector-square"></i>
+        <span>Floor Plan</span>
+      </button>
+
+      <button class="view-mode-tab"
+              data-view="3d-exterior"
+              onclick="switchPrimaryView('3d-exterior')"
+              title="Exterior 3D View">
+        <i class="fas fa-cube"></i>
+        <span>Exterior 3D</span>
+      </button>
+
+      <button class="view-mode-tab"
+              data-view="3d-interior"
+              onclick="switchPrimaryView('3d-interior')"
+              title="Interior 3D Walkthrough">
+        <i class="fas fa-home"></i>
+        <span>Interior 3D</span>
+      </button>
+
+      <button class="view-mode-tab"
+              data-view="3d-split"
+              onclick="switchPrimaryView('3d-split')"
+              title="Split 2D + 3D View">
+        <i class="fas fa-columns"></i>
+        <span>Split View</span>
+      </button>
+
+    </div>
+  </div>
+
+  <div class="header-right">
+    <button class="hdr-icon-btn" onclick="toggleTheme()" id="themeToggleBtn" title="Toggle Theme">
+      <i class="fas fa-moon"></i>
+    </button>
+    <button class="hdr-icon-btn" onclick="undoAction()" title="Undo (Ctrl+Z)">
+      <i class="fas fa-undo"></i>
+    </button>
+    <button class="hdr-icon-btn" onclick="redoAction()" title="Redo (Ctrl+Y)">
+      <i class="fas fa-redo"></i>
+    </button>
+    <div class="hdr-divider"></div>
+    <button class="hdr-btn" onclick="saveProject()" title="Save (Ctrl+S)">
+      <i class="fas fa-save"></i> Save
+    </button>
+    <button class="hdr-btn primary" onclick="openExportModal()">
+      <i class="fas fa-download"></i> Export
+    </button>
+  </div>
+
+</header>
+
+<!-- ══════════════════════════════════════════════
+     MAIN STUDIO LAYOUT
+══════════════════════════════════════════════ -->
+<div class="studio-layout" id="studioLayout">
+
+  <!-- ─── LEFT SIDEBAR ─────────────────────────── -->
+  <aside class="sidebar-left" id="sidebarLeft">
+
+    <button class="sidebar-collapse-btn" id="sidebarCollapseBtn"
+            onclick="toggleSidebar('left')" title="Collapse Sidebar">
+      <i class="fas fa-chevron-left"></i>
+    </button>
+
+    <!-- ── TOOLS ── -->
+    <div class="sidebar-section" id="toolsSection">
+      <div class="sidebar-section-header">
+        <i class="fas fa-tools"></i> <span>Tools</span>
+      </div>
+      <div class="tools-grid">
+
+        <button class="tool-btn active" id="tool-select"
+                onclick="setActiveTool('select')" title="Select (V)">
+          <i class="fas fa-mouse-pointer"></i><span>Select</span>
+        </button>
+
+        <button class="tool-btn" id="tool-room"
+                onclick="setActiveTool('room')" title="Draw Room (R)">
+          <i class="fas fa-vector-square"></i><span>Room</span>
+        </button>
+
+        <button class="tool-btn" id="tool-door"
+                onclick="setActiveTool('door')" title="Place Door (D)">
+          <i class="fas fa-door-open"></i><span>Door</span>
+        </button>
+
+        <button class="tool-btn" id="tool-window"
+                onclick="setActiveTool('window')" title="Place Window (N)">
+          <i class="fas fa-border-none"></i><span>Window</span>
+        </button>
+
+        <button class="tool-btn" id="tool-stairs"
+                onclick="setActiveTool('stairs')" title="Place Stairs (S)">
+          <i class="fas fa-sort-amount-up-alt"></i><span>Stairs</span>
+        </button>
+
+        <button class="tool-btn" id="tool-measure"
+                onclick="setActiveTool('measure')" title="Measure (M)">
+          <i class="fas fa-ruler"></i><span>Measure</span>
+        </button>
+
+      </div>
+
+      <!-- Room Types -->
+      <div class="sidebar-subsection-header">Room Types</div>
+      <div class="room-type-grid">
+
+        <button class="room-type-btn" data-type="livingRoom"
+                onclick="setRoomTypeAndTool('livingRoom', this)" title="Living Room">
+          <i class="fas fa-couch"></i><span>Living</span>
+        </button>
+
+        <button class="room-type-btn" data-type="bedroom"
+                onclick="setRoomTypeAndTool('bedroom', this)" title="Bedroom">
+          <i class="fas fa-bed"></i><span>Bedroom</span>
+        </button>
+
+        <button class="room-type-btn" data-type="kitchen"
+                onclick="setRoomTypeAndTool('kitchen', this)" title="Kitchen">
+          <i class="fas fa-utensils"></i><span>Kitchen</span>
+        </button>
+
+        <button class="room-type-btn" data-type="bathroom"
+                onclick="setRoomTypeAndTool('bathroom', this)" title="Bathroom">
+          <i class="fas fa-bath"></i><span>Bath</span>
+        </button>
+
+        <button class="room-type-btn" data-type="dining"
+                onclick="setRoomTypeAndTool('dining', this)" title="Dining Room">
+          <i class="fas fa-chair"></i><span>Dining</span>
+        </button>
+
+        <button class="room-type-btn" data-type="office"
+                onclick="setRoomTypeAndTool('office', this)" title="Office">
+          <i class="fas fa-laptop"></i><span>Office</span>
+        </button>
+
+        <button class="room-type-btn" data-type="garage"
+                onclick="setRoomTypeAndTool('garage', this)" title="Garage">
+          <i class="fas fa-car"></i><span>Garage</span>
+        </button>
+
+        <button class="room-type-btn" data-type="hallway"
+                onclick="setRoomTypeAndTool('hallway', this)" title="Hallway">
+          <i class="fas fa-road"></i><span>Hall</span>
+        </button>
+
+      </div>
+    </div>
+
+    <!-- ── FLOOR MANAGEMENT ── -->
+    <div class="sidebar-section">
+      <div class="sidebar-section-header">
+        <i class="fas fa-layer-group"></i> <span>Floors</span>
+        <div class="section-actions">
+          <button class="section-icon-btn" onclick="addFloor()" title="Add Floor">
+            <i class="fas fa-plus"></i>
+          </button>
+          <button class="section-icon-btn" onclick="removeFloor()" title="Remove Floor">
+            <i class="fas fa-minus"></i>
+          </button>
+        </div>
+      </div>
+      <!-- ID must be "floorSelector" — architect.js calls updateFloorSelector() which targets this -->
+      <select id="floorSelector" class="floor-select"
+              onchange="switchFloor(parseInt(this.value))">
+        <option value="0">Ground Floor</option>
+      </select>
+      <div class="floor-info" id="floorInfo">
+        <span id="floorRoomCount">0 rooms</span>
+        <span id="floorArea">0.0 m²</span>
+      </div>
+    </div>
+
+    <!-- ── LAYER VISIBILITY ── -->
+    <div class="sidebar-section" id="layersSection">
+      <div class="sidebar-section-header">
+        <i class="fas fa-eye"></i> <span>Visibility Layers</span>
+      </div>
+      <div class="layers-list" id="layersList">
+        <!-- Populated by layers.js -->
+      </div>
+    </div>
+
+    <!-- ── MATERIALS ── -->
+    <div class="sidebar-section" id="materialsSection">
+      <div class="sidebar-section-header">
+        <i class="fas fa-paint-roller"></i> <span>Materials</span>
+      </div>
+      <div class="material-category">
+        <label class="material-label">Wall Material</label>
+        <select id="wallMaterialSelect" onchange="setWallMaterial(this.value)">
+          <option value="concrete">Concrete</option>
+          <option value="brick">Brick</option>
+          <option value="timber">Timber Frame</option>
+          <option value="steel">Steel Frame</option>
+          <option value="glass">Glass Curtain</option>
+        </select>
+      </div>
+      <div class="material-category">
+        <label class="material-label">Floor Finish</label>
+        <select id="floorMaterialSelect" onchange="setFloorMaterial(this.value)">
+          <option value="hardwood">Hardwood</option>
+          <option value="tile">Ceramic Tile</option>
+          <option value="marble">Marble</option>
+          <option value="concrete">Polished Concrete</option>
+          <option value="carpet">Carpet</option>
+        </select>
+      </div>
+      <div class="material-preview" id="materialPreview"></div>
+    </div>
+
+    <!-- ── TEMPLATES ── -->
+    <div class="sidebar-section">
+      <div class="sidebar-section-header">
+        <i class="fas fa-th-large"></i> <span>Templates</span>
+      </div>
+      <div class="template-btns">
+        <button class="template-btn" onclick="loadTemplate('studio')">Studio Apt</button>
+        <button class="template-btn" onclick="loadTemplate('twobed')">2 Bed Home</button>
+        <button class="template-btn" onclick="loadTemplate('threebed')">3 Bed Home</button>
+        <button class="template-btn" onclick="loadTemplate('villa')">Villa</button>
+        <button class="template-btn" onclick="loadTemplate('bungalow')">Bungalow</button>
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- ─── VIEWPORT AREA ────────────────────────── -->
+  <main class="viewport-area" id="viewportArea">
+
+    <!-- Viewport Toolbar -->
+    <div class="viewport-toolbar" id="viewportToolbar">
+
+      <!-- Zoom controls (always visible) -->
+      <div class="toolbar-group" id="zoomGroup">
+        <button class="tb-btn" onclick="zoomOut()" title="Zoom Out (-)">
+          <i class="fas fa-search-minus"></i>
+        </button>
+        <span class="zoom-display" id="zoomDisplay">100%</span>
+        <button class="tb-btn" onclick="zoomIn()" title="Zoom In (+)">
+          <i class="fas fa-search-plus"></i>
+        </button>
+        <button class="tb-btn" onclick="fitToView()" title="Fit to View (0)">
+          <i class="fas fa-expand-arrows-alt"></i>
+        </button>
+      </div>
+
+      <!-- 2D-specific controls -->
+      <div class="toolbar-group control-cluster" id="controls2d">
+        <label class="tb-toggle" title="Snap to Grid">
+          <input type="checkbox" id="snapToggle" checked
+                 onchange="fp2d && (fp2d.snapToGrid = this.checked)"/>
+          <i class="fas fa-magnet"></i> Snap
+        </label>
+        <label class="tb-toggle" title="Show Grid">
+          <input type="checkbox" id="gridToggle" checked
+                 onchange="fp2d && fp2d.setLayer && fp2d.setLayer('grid', this.checked)"/>
+          <i class="fas fa-border-all"></i> Grid
+        </label>
+        <label class="tb-toggle" title="Show Dimensions">
+          <input type="checkbox" id="dimToggle" checked
+                 onchange="fp2d && fp2d.setLayer && fp2d.setLayer('dimensions', this.checked)"/>
+          <i class="fas fa-ruler-combined"></i> Dims
+        </label>
+        <label class="tb-toggle" title="Room Labels">
+          <input type="checkbox" id="labelToggle" checked
+                 onchange="fp2d && fp2d.setLayer && fp2d.setLayer('labels', this.checked)"/>
+          <i class="fas fa-tag"></i> Labels
+        </label>
+        <label class="tb-toggle" title="Zone Colours">
+          <input type="checkbox" id="zoneToggle" checked
+                 onchange="fp2d && fp2d.setLayer && fp2d.setLayer('zones', this.checked)"/>
+          <i class="fas fa-palette"></i> Zones
+        </label>
+      </div>
+
+      <!-- 3D-specific controls (shown when a 3D view is active) -->
+      <div class="toolbar-group control-cluster hidden" id="controls3d">
+        <label class="tb-toggle" title="X-Ray / Transparent Walls">
+          <input type="checkbox" id="transparentWallsToggle"
+                 onchange="toggleTransparentWalls(this.checked)"/>
+          <i class="fas fa-border-none"></i> X-Ray
+        </label>
+        <label class="tb-toggle" title="Wireframe Mode">
+          <input type="checkbox" id="wireframeToggle"
+                 onchange="toggleWireframe(this.checked)"/>
+          <i class="fas fa-cube"></i> Wire
+        </label>
+        <label class="tb-toggle" title="Shadows">
+          <input type="checkbox" id="shadowToggle" checked
+                 onchange="toggleShadows(this.checked)"/>
+          <i class="fas fa-sun"></i> Shadow
+        </label>
+        <div class="section-cut-group">
+          <label class="material-label" style="white-space:nowrap;">Section Cut</label>
+          <input type="range" id="sectionCutSlider" min="0" max="100" value="100"
+                 oninput="setSectionCut(this.value)" title="Section Cut Plane"/>
+        </div>
+      </div>
+
+      <!-- Camera / reset (always visible) -->
+      <div class="toolbar-group" id="cameraGroup" style="margin-left:auto;">
+        <button class="tb-btn" onclick="resetCurrentCamera()" title="Reset Camera">
+          <i class="fas fa-crosshairs"></i>
+        </button>
+        <!-- Camera presets (3D only) -->
+        <div class="cam-presets hidden" id="camPresets3d">
+          <button class="tb-btn" onclick="setCameraPreset('top')"   title="Top View">T</button>
+          <button class="tb-btn" onclick="setCameraPreset('front')" title="Front View">F</button>
+          <button class="tb-btn" onclick="setCameraPreset('iso')"   title="Isometric">I</button>
+        </div>
+        <div class="coord-display" id="coordDisplay">0, 0</div>
+      </div>
+
+    </div><!-- /viewport-toolbar -->
+
+    <!-- ══════════════════════════════════════════
+         VIEWPORT PANELS
+         Only the .active one is displayed.
+         IDs are used by switchPrimaryView() in architect.js
+    ══════════════════════════════════════════ -->
+
+    <!-- ── 2D FLOOR PLAN ── -->
+    <div class="viewport-2d active" id="viewport2d">
+
+      <canvas id="floorCanvas" tabindex="0"></canvas>
+
+      <!-- Zone legend -->
+      <div class="zone-legend" id="zoneLegend">
+        <div class="zone-legend-item">
+          <span class="zone-dot public"></span> Public Zone
+        </div>
+        <div class="zone-legend-item">
+          <span class="zone-dot private"></span> Private Zone
+        </div>
+        <div class="zone-legend-item">
+          <span class="zone-dot service"></span> Service Zone
+        </div>
+        <div class="zone-legend-item">
+          <span class="zone-dot circulation"></span> Circulation
+        </div>
+      </div>
+
+      <!-- Scale bar -->
+      <div class="scale-indicator" id="scaleIndicator">
+        <canvas id="scaleCanvas" width="160" height="30"></canvas>
+      </div>
+
+      <!-- Tool hint -->
+      <div class="canvas-tool-hint" id="canvasToolHint">
+        <i class="fas fa-mouse-pointer"></i>
+        Click to select · Drag to move · Handles to resize
+      </div>
+
+    </div><!-- /viewport2d -->
+
+    <!-- ── EXTERIOR 3D ──
+         Container ID: threeExteriorContainer
+         Must be a direct child div — Three.js appends its <canvas> here.
+    ── -->
+    <div class="viewport-3d hidden" id="viewport3dExterior">
+
+      <div class="three-container" id="threeExteriorContainer">
+        <div class="three-loading" id="threeExteriorLoading">
+          <div class="three-spinner"></div>
+          <span>Building 3D Exterior…</span>
+        </div>
+      </div>
+
+      <div class="view-label-badge">EXTERIOR VIEW</div>
+
+      <div class="three-hint">
+        🖱 Drag: Orbit &nbsp;·&nbsp; Right-drag: Pan &nbsp;·&nbsp; Scroll: Zoom
+      </div>
+
+    </div><!-- /viewport3dExterior -->
+
+    <!-- ── INTERIOR 3D ──
+         Container ID: threeInteriorContainer
+    ── -->
+    <div class="viewport-3d hidden" id="viewport3dInterior">
+
+      <div class="three-container" id="threeInteriorContainer">
+        <div class="three-loading" id="threeInteriorLoading">
+          <div class="three-spinner"></div>
+          <span>Loading Interior…</span>
+        </div>
+      </div>
+
+      <div class="view-label-badge interior">INTERIOR VIEW</div>
+
+      <!-- Walk / Fly mode toggle -->
+      <div class="interior-cam-controls">
+        <button class="int-cam-btn active" id="walkModeBtn"
+                onclick="setInteriorCamMode('walk')" title="Walk Mode">
+          <i class="fas fa-walking"></i> Walk
+        </button>
+        <button class="int-cam-btn" id="flyModeBtn"
+                onclick="setInteriorCamMode('fly')" title="Fly Mode">
+          <i class="fas fa-plane"></i> Fly
+        </button>
+      </div>
+
+      <div class="three-hint">
+        WASD / Arrows: Move &nbsp;·&nbsp; Mouse drag: Look &nbsp;·&nbsp; Scroll: Speed
+      </div>
+
+    </div><!-- /viewport3dInterior -->
+
+    <!-- ── SPLIT VIEW ──
+         Left: 2D canvas mirror | Right: 3D exterior
+         Container IDs: threeSplitLeftContainer, threeSplitRightContainer
+    ── -->
+    <div class="viewport-split hidden" id="viewportSplit">
+
+      <div class="split-left">
+        <!-- Separate canvas for the split 2D pane so fp2d isn't detached -->
+        <canvas id="floorCanvasSplit" tabindex="0"></canvas>
+        <div class="view-label-badge">2D PLAN</div>
+      </div>
+
+      <div class="split-divider" id="splitDivider"></div>
+
+      <div class="split-right">
+        <!-- Three.js mounts its canvas here -->
+        <div class="three-container" id="threeSplitLeftContainer">
+          <div class="three-loading" id="threeSplitLoading">
+            <div class="three-spinner"></div>
+            <span>Building 3D…</span>
+          </div>
+        </div>
+        <div class="view-label-badge">3D MODEL</div>
+        <div class="three-hint">
+          🖱 Drag: Orbit &nbsp;·&nbsp; Scroll: Zoom
+        </div>
+      </div>
+
+    </div><!-- /viewportSplit -->
+
+  </main><!-- /viewport-area -->
+
+  <!-- ─── RIGHT SIDEBAR ─────────────────────────── -->
+  <aside class="sidebar-right" id="sidebarRight">
+
+    <button class="sidebar-collapse-btn right" id="sidebarRightCollapseBtn"
+            onclick="toggleSidebar('right')" title="Collapse Sidebar">
+      <i class="fas fa-chevron-right"></i>
+    </button>
+
+    <!-- ── PROPERTIES ── -->
+    <div class="sidebar-section">
+      <div class="sidebar-section-header">
+        <i class="fas fa-sliders-h"></i> <span>Properties</span>
+      </div>
+      <div id="propertiesPanel">
+        <div class="empty-panel-msg">
+          <i class="fas fa-mouse-pointer"></i>
+          <span>Select a room to edit</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── STATISTICS ── -->
+    <div class="sidebar-section">
+      <div class="sidebar-section-header">
+        <i class="fas fa-chart-pie"></i> <span>Layout Statistics</span>
+      </div>
+      <div class="stats-panel" id="statsPanel">
+        <div class="stat-row">
+          <span class="stat-key">Built-up Area</span>
+          <span class="stat-val" id="statBuiltUp">0.0 m²</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-key">Usable Area</span>
+          <span class="stat-val" id="statUsable">0.0 m²</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-key">Efficiency Ratio</span>
+          <span class="stat-val" id="statEfficiency">0%</span>
+        </div>
+        <div class="stat-row separator">
+          <span class="stat-key">Total Rooms</span>
+          <span class="stat-val" id="statRooms">0</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-key">Total Floors</span>
+          <!-- ID "statFloors" is read by architect.js loadProject() -->
+          <span class="stat-val" id="statFloors">1</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-key">Doors</span>
+          <span class="stat-val" id="statDoors">0</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-key">Windows</span>
+          <span class="stat-val" id="statWindows">0</span>
+        </div>
+
+        <div class="stat-section-title">Zone Breakdown</div>
+        <div class="zone-breakdown" id="zoneBreakdown">
+          <div class="zone-bar-item">
+            <span>Public</span>
+            <div class="zone-bar"><div class="zone-bar-fill public" id="zbPublic" style="width:0%"></div></div>
+            <span id="zbPublicVal">0%</span>
+          </div>
+          <div class="zone-bar-item">
+            <span>Private</span>
+            <div class="zone-bar"><div class="zone-bar-fill private" id="zbPrivate" style="width:0%"></div></div>
+            <span id="zbPrivateVal">0%</span>
+          </div>
+          <div class="zone-bar-item">
+            <span>Service</span>
+            <div class="zone-bar"><div class="zone-bar-fill service" id="zbService" style="width:0%"></div></div>
+            <span id="zbServiceVal">0%</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── AI ASSISTANT ── -->
+    <div class="sidebar-section chat-section">
+      <div class="sidebar-section-header">
+        <i class="fas fa-robot"></i> <span>AI Assistant</span>
+        <span class="ai-status-dot" id="aiStatusDot" title="Checking AI status…"></span>
+      </div>
+
+      <!-- Chat history — "chatMessages" read by architect.js -->
+      <div class="chat-messages" id="chatMessages">
+        <div class="chat-msg ai">
+          <div class="chat-avatar"><i class="fas fa-robot"></i></div>
+          <div class="chat-bubble">
+            Hi! I'm your architecture assistant. Ask me about room layouts, sizing, building codes, or design tips! 🏠
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick action chips -->
+      <div class="chat-quick-actions">
+        <button onclick="sendQuickChat('What is the ideal size for a master bedroom?')">
+          Bedroom sizing
+        </button>
+        <button onclick="sendQuickChat('Optimize my current floor plan layout')">
+          Optimize layout
+        </button>
+        <button onclick="sendQuickChat('What rooms should be adjacent?')">
+          Adjacency rules
+        </button>
+      </div>
+
+      <!-- Input — "chatInput" targeted by sendChatMessage() in architect.js -->
+      <div class="chat-input-group">
+        <textarea id="chatInput"
+                  placeholder="Ask about your design…"
+                  rows="2"
+                  onkeydown="handleChatKey(event)"></textarea>
+        <button class="chat-send-btn" onclick="sendChatMessage()">
+          <i class="fas fa-paper-plane"></i>
+        </button>
+      </div>
+
+      <div class="chat-status" id="chatStatus">AI on port 3001</div>
+    </div>
+
+  </aside><!-- /sidebar-right -->
+
+</div><!-- /studio-layout -->
+
+<!-- ══════════════════════════════════════════════
+     MODALS
+══════════════════════════════════════════════ -->
+
+<!-- Export Modal -->
+<div class="modal-backdrop hidden" id="exportModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3><i class="fas fa-download"></i> Export Project</h3>
+      <button onclick="closeModal('exportModal')"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="modal-body">
+      <div class="export-options">
+        <button class="export-opt" onclick="doExport('png')">
+          <i class="fas fa-image"></i>
+          <strong>Floor Plan PNG</strong>
+          <small>2D floor plan image</small>
+        </button>
+        <button class="export-opt" onclick="doExport('json')">
+          <i class="fas fa-code"></i>
+          <strong>Project JSON</strong>
+          <small>Full project data</small>
+        </button>
+        <button class="export-opt" onclick="doExport('svg')">
+          <i class="fas fa-file-code"></i>
+          <strong>SVG Drawing</strong>
+          <small>Vector floor plan</small>
+        </button>
+        <button class="export-opt" onclick="doExport('pdf')">
+          <i class="fas fa-file-pdf"></i>
+          <strong>PDF Report</strong>
+          <small>With statistics</small>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Context Menu -->
+<div class="context-menu hidden" id="contextMenu">
+  <div class="ctx-item" onclick="ctxAction('rename')">
+    <i class="fas fa-edit"></i> Rename Room
+  </div>
+  <div class="ctx-item" onclick="ctxAction('duplicate')">
+    <i class="fas fa-copy"></i> Duplicate
+  </div>
+  <div class="ctx-item" onclick="ctxAction('addDoor')">
+    <i class="fas fa-door-open"></i> Add Door
+  </div>
+  <div class="ctx-item" onclick="ctxAction('addWindow')">
+    <i class="fas fa-border-none"></i> Add Window
+  </div>
+  <div class="ctx-separator"></div>
+  <div class="ctx-item danger" onclick="ctxAction('delete')">
+    <i class="fas fa-trash"></i> Delete Room
+  </div>
+</div>
+
+<!-- Toast container (showToast() in architect.js appends here) -->
+<div id="toastContainer"></div>
+
+<!-- ══════════════════════════════════════════════
+     SCRIPTS — load order matters
+══════════════════════════════════════════════ -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/api.js"></script>
+<script src="js/measurements.js"></script>
+<script src="js/layers.js"></script>
+<script src="js/materials.js"></script>
+<script src="js/statistics.js"></script>
+<script src="js/floorplan2d.js"></script>
+<script src="js/floorplan3d.js"></script><!-- Our fixed FloorPlan3D class -->
+<script src="js/architect.js"></script>  <!-- Our fixed controller -->
+
+<!-- ══════════════════════════════════════════════
+     BRIDGE SCRIPT
+     Wires the HTML's function names to the new JS API.
+     All onclick= names in this HTML are resolved here.
+══════════════════════════════════════════════ -->
+<script>
+'use strict';
+
+/* ── View switching bridge ─────────────────────────────────
+   HTML tabs call switchPrimaryView('2d' | '3d-exterior' | '3d-interior' | '3d-split')
+   which maps to architect.js switchView('floorplan' | 'exterior3d' | 'interior3d' | 'split')
+   and also handles toolbar/sidebar visibility toggling.
+──────────────────────────────────────────────────────────── */
+function switchPrimaryView(mode) {
+  /* Map HTML tab data-view → architect.js view key */
+  const viewMap = {
+    '2d':          'floorplan',
+    '3d-exterior': 'exterior3d',
+    '3d-interior': 'interior3d',
+    '3d-split':    'split'
+  };
+
+  /* Update active tab highlight */
+  document.querySelectorAll('.view-mode-tab').forEach(t => t.classList.remove('active'));
+  const activeTab = document.querySelector(`[data-view="${mode}"]`);
+  if (activeTab) activeTab.classList.add('active');
+
+  /* Show/hide correct viewport panel */
+  const panelMap = {
+    '2d':          'viewport2d',
+    '3d-exterior': 'viewport3dExterior',
+    '3d-interior': 'viewport3dInterior',
+    '3d-split':    'viewportSplit'
+  };
+  document.querySelectorAll('.viewport-2d, .viewport-3d, .viewport-split')
+    .forEach(p => p.classList.remove('active'));
+  const panel = document.getElementById(panelMap[mode]);
+  if (panel) {
+    // Remove 'hidden' class (used by original CSS) and add 'active'
+    panel.classList.remove('hidden');
+    panel.classList.add('active');
+  }
+
+  /* Show/hide toolbar control clusters */
+  const is3d = mode !== '2d';
+  document.getElementById('controls2d')?.classList.toggle('hidden', is3d);
+  document.getElementById('controls3d')?.classList.toggle('hidden', !is3d);
+  document.getElementById('camPresets3d')?.classList.toggle('hidden', !is3d);
+  document.getElementById('toolsSection')?.style.setProperty('opacity', is3d ? '0.5' : '1');
+
+  /* Delegate to architect.js for 3D init / build */
+  const jsView = viewMap[mode] || 'floorplan';
+  if (typeof switchView === 'function') switchView(jsView);
+}
+
+/* ── Tool bridge ───────────────────────────────────────────
+   HTML calls setActiveTool(); architect.js exposes setTool()
+──────────────────────────────────────────────────────────── */
+function setActiveTool(tool) {
+  if (typeof setTool === 'function') setTool(tool);
+  // Update hint bar
+  const hints = {
+    select:  'Click to select · Drag to move · Handles to resize',
+    room:    'Click & drag to draw a room',
+    door:    'Click near a wall edge to place a door',
+    window:  'Click near a wall edge to place a window',
+    stairs:  'Click to place stairs',
+    measure: 'Click two points to measure distance'
+  };
+  const el = document.getElementById('canvasToolHint');
+  if (el) el.innerHTML = `<i class="fas fa-mouse-pointer"></i> ${hints[tool] || ''}`;
+}
+
+/* ── Room type bridge ──────────────────────────────────────
+   HTML calls setRoomTypeAndTool(type, element)
+   architect.js exposes setRoomType(type, el)
+──────────────────────────────────────────────────────────── */
+function setRoomTypeAndTool(type, el) {
+  document.querySelectorAll('.room-type-btn').forEach(b => b.classList.remove('active'));
+  if (el) el.classList.add('active');
+  if (typeof setRoomType === 'function') setRoomType(type, el);
+  setActiveTool('room');
+}
+
+/* ── Fit to view ──────────────────────────────────────────
+   Toolbar calls fitToView(); maps to fp2d.centerView()
+──────────────────────────────────────────────────────────── */
+function fitToView() {
+  if (window.fp2d?.centerView) { fp2d.centerView(); fp2d.render(); }
+  else if (window.fp2d?.resetZoom) fp2d.resetZoom();
+}
+
+/* ── Camera bridges ───────────────────────────────────────── */
+function resetCurrentCamera() {
+  if (typeof resetCamera === 'function') resetCamera();
+  else {
+    [window.fp3dExterior, window.fp3dInterior, window.fp3dSplitExt]
+      .forEach(i => i?.resetCamera?.());
+  }
+}
+
+function setCameraPreset(preset) {
+  [window.fp3dExterior, window.fp3dInterior, window.fp3dSplitExt]
+    .forEach(i => i?.setCameraPreset?.(preset));
+}
+
+/* ── 3D toggle bridges ───────────────────────────────────── */
+function toggleTransparentWalls(val) {
+  [window.fp3dExterior, window.fp3dInterior, window.fp3dSplitExt]
+    .forEach(i => i?.setTransparentWalls?.(val) ?? i?.toggleWireframe?.());
+}
+
+function toggleWireframe(val) {
+  [window.fp3dExterior, window.fp3dInterior, window.fp3dSplitExt]
+    .forEach(i => { if (i) { if (val !== undefined) i.wireframe = val; i.toggleWireframe?.(); } });
+}
+
+function toggleShadows(val) {
+  [window.fp3dExterior, window.fp3dInterior, window.fp3dSplitExt]
+    .forEach(i => i?.toggleShadows?.());
+}
+
+function setSectionCut(val) {
+  [window.fp3dExterior, window.fp3dInterior]
+    .forEach(i => i?.setSectionCut?.(val));
+}
+
+/* ── Interior camera mode ─────────────────────────────────── */
+function setInteriorCamMode(mode) {
+  document.querySelectorAll('.int-cam-btn').forEach(b => b.classList.remove('active'));
+  const btn = document.getElementById(mode === 'walk' ? 'walkModeBtn' : 'flyModeBtn');
+  if (btn) btn.classList.add('active');
+  window.fp3dInterior?.setInteriorCamMode?.(mode);
+}
+
+/* ── Theme toggle ─────────────────────────────────────────── */
+function toggleTheme() {
+  const html  = document.documentElement;
+  const isDark = html.getAttribute('data-theme') !== 'light';
+  html.setAttribute('data-theme', isDark ? 'light' : 'dark');
+  const icon  = document.querySelector('#themeToggleBtn i');
+  if (icon) icon.className = isDark ? 'fas fa-sun' : 'fas fa-moon';
+  // Re-apply fog colour to active 3D instances
+  [window.fp3dExterior, window.fp3dInterior, window.fp3dSplitExt]
+    .forEach(i => i?.initialized && i._applyBackground?.());
+}
+
+/* ── Sidebar collapse ─────────────────────────────────────── */
+function toggleSidebar(side) {
+  const el  = document.getElementById(side === 'left' ? 'sidebarLeft' : 'sidebarRight');
+  const btn = document.getElementById(side === 'left' ? 'sidebarCollapseBtn' : 'sidebarRightCollapseBtn');
+  if (!el) return;
+  el.classList.toggle('collapsed');
+  // Flip chevron icon
+  if (btn) {
+    const icon = btn.querySelector('i');
+    if (icon) {
+      const isCollapsed = el.classList.contains('collapsed');
+      icon.className = side === 'left'
+        ? (isCollapsed ? 'fas fa-chevron-right' : 'fas fa-chevron-left')
+        : (isCollapsed ? 'fas fa-chevron-left'  : 'fas fa-chevron-right');
+    }
+  }
+  // Notify renderers of new width
+  setTimeout(() => {
+    window.fp2d?.resize?.();
+    [window.fp3dExterior, window.fp3dInterior, window.fp3dSplitExt, window.fp3dSplitInt]
+      .forEach(i => i?.initialized && i.onResize());
+  }, 320);
+}
+
+/* ── Export modal ─────────────────────────────────────────── */
+function openExportModal() {
+  const m = document.getElementById('exportModal');
+  if (m) m.classList.remove('hidden');
+}
+
+function closeModal(id) {
+  const m = document.getElementById(id);
+  if (m) m.classList.add('hidden');
+}
+
+function doExport(format) {
+  closeModal('exportModal');
+  if (typeof exportProject === 'function') exportProject(format);
+}
+
+/* ── Context menu ─────────────────────────────────────────── */
+function ctxAction(action) {
+  document.getElementById('contextMenu')?.classList.add('hidden');
+  switch (action) {
+    case 'rename':    window.fp2d?.renameSelected?.();    break;
+    case 'duplicate': window.fp2d?.duplicateSelected?.(); break;
+    case 'addDoor':   setActiveTool('door');               break;
+    case 'addWindow': setActiveTool('window');             break;
+    case 'delete':    window.fp2d?.deleteSelected?.();     break;
+  }
+}
+
+// Close context menu on outside click
+document.addEventListener('click', () => {
+  document.getElementById('contextMenu')?.classList.add('hidden');
+});
+
+/* ── Material setters (bridge to materials.js / fp2d) ──────── */
+function setWallMaterial(val) {
+  if (typeof Materials !== 'undefined') Materials.setWall?.(val);
+  else window.fp2d?.setWallMaterial?.(val);
+}
+function setFloorMaterial(val) {
+  if (typeof Materials !== 'undefined') Materials.setFloor?.(val);
+  else window.fp2d?.setFloorMaterial?.(val);
+}
+
+/* ── AI quick chat helper ─────────────────────────────────── */
+function sendQuickChat(text) {
+  const input = document.getElementById('chatInput');
+  if (input) { input.value = text; }
+  if (typeof sendChatMessage === 'function') sendChatMessage();
+}
+
+/* ── Chat key handler (Enter to send) ─────────────────────── */
+function handleChatKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    if (typeof sendChatMessage === 'function') sendChatMessage();
+  }
+}
+
+/* ── Coordinate display (2D mouse tracking) ─────────────────
+   fp2d emits 'mousemove' coords; we display them in the toolbar
+──────────────────────────────────────────────────────────── */
+document.addEventListener('DOMContentLoaded', () => {
+  const canvas = document.getElementById('floorCanvas');
+  const coord  = document.getElementById('coordDisplay');
+  if (canvas && coord) {
+    canvas.addEventListener('mousemove', e => {
+      if (!window.fp2d) return;
+      const rect = canvas.getBoundingClientRect();
+      const mx   = (e.clientX - rect.left - (fp2d.panX || 0)) / (fp2d.scale || 1);
+      const my   = (e.clientY - rect.top  - (fp2d.panY || 0)) / (fp2d.scale || 1);
+      const sc   = (fp2d.gridSize || 20) * (fp2d.UNITS_PER_M || 5);
+      coord.textContent = `${(mx / sc).toFixed(2)}m, ${(my / sc).toFixed(2)}m`;
+    });
+  }
+
+  /* updateFloorSelector() in architect.js references id="floorSelector"
+     but the original HTML used id="currentFloor".
+     We alias it here so both IDs work. */
+  const sel = document.getElementById('floorSelector');
+  if (sel && !document.getElementById('currentFloor')) {
+    sel.id = 'currentFloor'; // architect.js uses 'currentFloor'
+  }
+});
+</script>
+
+</body>
+</html>

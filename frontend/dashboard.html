@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Dashboard — SmartArch Pro</title>
+  <link rel="stylesheet" href="css/styles.css"/>
+  <link rel="stylesheet" href="css/dashboard.css"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+</head>
+<body>
+
+<!-- ── NAV ── -->
+<nav class="dashboard-nav">
+  <div class="nav-brand">
+    <div class="nav-brand-icon"><i class="fas fa-home"></i></div>
+    SmartArch Pro
+  </div>
+  <div class="nav-actions">
+    <button class="btn-new-project" onclick="showNewProjectModal()">
+      <i class="fas fa-plus"></i> New Project
+    </button>
+    <div class="user-menu" onclick="toggleUserMenu()">
+      <div class="user-avatar" id="userAvatar">U</div>
+      <span id="userName">User</span>
+      <i class="fas fa-chevron-down" style="font-size:0.7rem"></i>
+      <div class="user-dropdown" id="userDropdown">
+        <a href="#"><i class="fas fa-user"></i> Profile</a>
+        <hr/>
+        <a href="#" class="danger" onclick="logout()"><i class="fas fa-sign-out-alt"></i> Logout</a>
+      </div>
+    </div>
+  </div>
+</nav>
+
+<!-- ── MAIN ── -->
+<main class="dashboard-main">
+
+  <!-- Header -->
+  <div class="dashboard-header">
+    <div>
+      <h1>My Projects</h1>
+      <p id="projectCount">Loading...</p>
+    </div>
+    <div class="header-actions">
+      <div class="search-box">
+        <i class="fas fa-search"></i>
+        <input type="text" id="searchInput" placeholder="Search projects..."/>
+      </div>
+      <select id="sortSelect" class="sort-select">
+        <option value="-updatedAt">Last modified</option>
+        <option value="-createdAt">Newest first</option>
+        <option value="name">Name A–Z</option>
+      </select>
+      <div class="view-toggle">
+        <button class="view-btn active" id="gridViewBtn" onclick="setView('grid')" title="Grid">
+          <i class="fas fa-th-large"></i>
+        </button>
+        <button class="view-btn" id="listViewBtn" onclick="setView('list')" title="List">
+          <i class="fas fa-list"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stats Bar -->
+  <div class="stats-bar">
+    <div class="stat-card">
+      <div class="stat-icon blue"><i class="fas fa-folder"></i></div>
+      <div class="stat-info">
+        <div class="stat-value" id="statTotalProjects">0</div>
+        <div class="stat-label">Projects</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon purple"><i class="fas fa-door-open"></i></div>
+      <div class="stat-info">
+        <div class="stat-value" id="statTotalRooms">0</div>
+        <div class="stat-label">Total Rooms</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon green"><i class="fas fa-layer-group"></i></div>
+      <div class="stat-info">
+        <div class="stat-value" id="statTotalFloors">0</div>
+        <div class="stat-label">Total Floors</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon orange"><i class="fas fa-ruler-combined"></i></div>
+      <div class="stat-info">
+        <div class="stat-value" id="statTotalArea">0 m²</div>
+        <div class="stat-label">Designed Area</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Filters -->
+  <div class="filter-bar">
+    <button class="filter-chip active" data-filter="all" onclick="setFilter('all')">All</button>
+    <button class="filter-chip" data-filter="modern" onclick="setFilter('modern')">
+      <i class="fas fa-city" style="margin-right:4px"></i>Modern
+    </button>
+    <button class="filter-chip" data-filter="minimalist" onclick="setFilter('minimalist')">
+      <i class="fas fa-square" style="margin-right:4px"></i>Minimalist
+    </button>
+    <button class="filter-chip" data-filter="traditional" onclick="setFilter('traditional')">
+      <i class="fas fa-home" style="margin-right:4px"></i>Traditional
+    </button>
+    <button class="filter-chip" data-filter="luxury" onclick="setFilter('luxury')">
+      <i class="fas fa-crown" style="margin-right:4px"></i>Luxury
+    </button>
+  </div>
+
+  <!-- Projects -->
+  <div class="projects-container grid-view" id="projectsContainer"></div>
+</main>
+
+<!-- ── NEW PROJECT MODAL ── -->
+<div class="modal-overlay hidden" id="newProjectModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3><i class="fas fa-plus-circle"></i> New Project</h3>
+      <button class="modal-close" onclick="closeModal('newProjectModal')"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>Project Name *</label>
+        <input type="text" id="newProjectName" placeholder="My Dream Home" required
+          onkeydown="if(event.key==='Enter')createProject()"/>
+      </div>
+      <div class="form-group">
+        <label>Description</label>
+        <textarea id="newProjectDesc" placeholder="Brief description..." rows="2"></textarea>
+      </div>
+      <div class="form-group">
+        <label>Style</label>
+        <div class="style-grid">
+          <label class="style-option">
+            <input type="radio" name="newStyle" value="modern" checked/>
+            <div class="style-card">
+              <div class="style-swatch swatch-modern"></div>
+              <span>Modern</span>
+            </div>
+          </label>
+          <label class="style-option">
+            <input type="radio" name="newStyle" value="minimalist"/>
+            <div class="style-card">
+              <div class="style-swatch swatch-minimalist"></div>
+              <span>Minimalist</span>
+            </div>
+          </label>
+          <label class="style-option">
+            <input type="radio" name="newStyle" value="traditional"/>
+            <div class="style-card">
+              <div class="style-swatch swatch-traditional"></div>
+              <span>Traditional</span>
+            </div>
+          </label>
+          <label class="style-option">
+            <input type="radio" name="newStyle" value="luxury"/>
+            <div class="style-card">
+              <div class="style-swatch swatch-luxury"></div>
+              <span>Luxury</span>
+            </div>
+          </label>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Number of Floors</label>
+        <div class="floors-stepper">
+          <button type="button" class="stepper-btn" onclick="changeFloors(-1)">−</button>
+          <span class="stepper-val" id="floorsCountDisplay">1</span>
+          <button type="button" class="stepper-btn" onclick="changeFloors(1)">+</button>
+          <span class="stepper-label">floor(s)</span>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" onclick="closeModal('newProjectModal')">Cancel</button>
+      <button class="btn-primary" id="createProjectBtn" onclick="createProject()">
+        <i class="fas fa-plus"></i> Create & Open
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ── DELETE CONFIRM MODAL ── -->
+<div class="modal-overlay hidden" id="deleteModal">
+  <div class="modal" style="max-width:400px">
+    <div class="modal-header">
+      <h3><i class="fas fa-exclamation-triangle" style="color:var(--danger)"></i> Delete Project?</h3>
+      <button class="modal-close" onclick="closeModal('deleteModal')"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="modal-body" style="text-align:center;padding:2rem">
+      <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:0.5rem">
+        You are about to permanently delete:
+      </p>
+      <p style="font-weight:700;font-size:1rem;color:var(--text)" id="deleteProjectName"></p>
+      <p style="color:var(--text-muted);font-size:0.82rem;margin-top:0.5rem">This action cannot be undone.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" onclick="closeModal('deleteModal')">Cancel</button>
+      <button class="btn-primary" style="background:var(--danger)" onclick="confirmDeleteAction()">
+        <i class="fas fa-trash"></i> Delete Project
+      </button>
+    </div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+
+<script src="js/auth.js"></script>
+<script src="js/api.js"></script>
+<script src="js/dashboard.js"></script>
+</body>
+</html>
